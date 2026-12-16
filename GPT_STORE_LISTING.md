@@ -1,6 +1,6 @@
-# GPT Store Listing — aiboom AI Studio
+# ChatGPT Directory Listing Reference — aiboom AI Studio
 
-Copy-paste directly into **https://chatgpt.com/gpts/editor** (Cost: **`$0`**).
+> **2026 Platform Update:** OpenAI retired legacy Custom GPT creation (`chatgpt.com/gpts/editor`) in favor of the unified **ChatGPT & Codex Plugins Directory** (`https://chatgpt.com/plugins` / `https://platform.openai.com/plugins`). All directory metadata, icons, translations, skills, and OAuth 2.1 MCP settings are now packaged automatically inside **`plugin.json`**, **`mcp.json`**, and **`dist/chatgpt-aiboom-plugin.zip`** (Cost: **`$0`**). This document is preserved as human-readable listing copy.
 
 ---
 

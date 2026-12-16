@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Official aiboom AI Studio ChatGPT Store Custom GPT, OpenAPI 3.1 Action, Native MCP Connector & Thin REST Adapter Kit",
+  "description": "Official aiboom AI Studio ChatGPT & Codex Plugin ZIP Package (Agent Plugins 1.0 + Remote OAuth 2.1 MCP), Legacy OpenAPI 3.1 Action & Thin REST Adapter Kit",
   "license": "MIT",
   "homepage": "https://aiboom.ai",
   "repository": {
@@ -11,7 +11,9 @@
     "url": "https://github.com/tenlyra-ai/chatgpt-aiboom-app.git"
   },
   "scripts": {
-    "test": "node --test test/validate.test.mjs"
+    "build:zip": "node scripts/build-plugin-zip.mjs",
+    "test": "node --test test/validate.test.mjs",
+    "test:live": "AIBOOM_LIVE_SMOKE=1 node --test test/validate.test.mjs"
   },
   "engines": {
     "node": ">=20.0.0"

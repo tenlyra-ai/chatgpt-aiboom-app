@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 import { parseYamlStrict } from './yaml-lite.mjs';
+import { buildPluginZip, crc32 } from '../scripts/build-plugin-zip.mjs';
 import {
   handleRequest,
   resolveUpstreamOrigin,
@@ -13,6 +16,64 @@ import {
   redactSecrets,
   MCP_PROTOCOL_VERSION,
 } from '../worker/src/index.js';
+
+const OPENAI_CATEGORIES = new Set([
+  'Productivity',
+  'Creativity',
+  'Developer Tools',
+  'Business & Operations',
+  'Data & Analytics',
+  'Communication',
+  'Education & Research',
+  'Security',
+  'Finance',
+  'Healthcare',
+  'Travel',
+  'Entertainment',
+  'Other',
+]);
+
+function relativeLuminance(hex) {
+  const m = /^#([0-9a-fA-F]{6})$/.exec(hex);
+  assert.ok(m, `Expected 6-digit hex color, got ${hex}`);
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const s = parseInt(m[1].slice(i, i + 2), 16) / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(hex1, hex2) {
+  const l1 = relativeLuminance(hex1);
+  const l2 = relativeLuminance(hex2);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+function assertSupportedText(val, label, { allowNewlines = false } = {}) {
+  assert.equal(typeof val, 'string', `${label} must be a string`);
+  assert.ok(val.trim().length > 0, `${label} must be non-empty`);
+  if (!allowNewlines) {
+    assert.equal(/[\r\n]/.test(val), false, `${label} must fit on one line`);
+  }
+  // Reject control chars (except \n when allowed) and Unicode line/paragraph separators
+  const disallowed = allowNewlines
+    ? /[\u0000-\u0009\u000B-\u001F\u007F\u2028\u2029]/
+    : /[\u0000-\u001F\u007F\u2028\u2029]/;
+  assert.equal(disallowed.test(val), false, `${label} contains unsupported control characters`);
+}
+
+function assertCleanHttpsUrl(val, label, { maxLen = 1024, allowFragment = false } = {}) {
+  assertSupportedText(val, label);
+  assert.ok(val.length <= maxLen, `${label} exceeds ${maxLen} chars`);
+  const u = new URL(val);
+  assert.equal(u.protocol, 'https:', `${label} must use https://`);
+  assert.ok(u.hostname, `${label} must include host`);
+  assert.equal(u.username, '', `${label} must not embed credentials`);
+  assert.equal(u.password, '', `${label} must not embed credentials`);
+  if (!allowFragment) {
+    assert.equal(u.hash, '', `${label} must not contain a URL fragment`);
+  }
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -138,6 +199,11 @@ test('worker/openapi-aiboom-rest-adapter.yaml is valid OpenAPI 3.1.0 with spend 
 
 test('strict copy compliance: zero forbidden markup wording and valid GPT Store limits', () => {
   const filesToCheck = [
+    'plugin.json',
+    'mcp.json',
+    'skills/aiboom-studio/SKILL.md',
+    'skills/get-started/SKILL.md',
+    'scripts/build-plugin-zip.mjs',
     'openapi-aiboom-gpt.yaml',
     'gpt-instructions.md',
     'GPT_STORE_LISTING.md',
@@ -161,7 +227,12 @@ test('strict copy compliance: zero forbidden markup wording and valid GPT Store 
     for (const re of forbiddenPatterns) {
       assert.equal(re.test(content), false, `Forbidden wording ${re} found in ${rel}`);
     }
+    assert.equal(content.includes('$0.060'), false, `Stale "$0.060" price found in ${rel}`);
   }
+
+  // OpenAPI example price matches live Vivix W1.2 Wholesale Club rate ($0.068)
+  const openApiRaw = fs.readFileSync(path.join(ROOT, 'openapi-aiboom-gpt.yaml'), 'utf8');
+  assert.ok(openApiRaw.includes('"$0.068"'), 'openapi-aiboom-gpt.yaml must cite live "$0.068" clubPrice example');
 
   // ChatGPT Custom GPT Instructions hard cap: 8,000 characters (keep <= 7,500 for CRLF headroom)
   const instructions = fs.readFileSync(path.join(ROOT, 'gpt-instructions.md'), 'utf8');
@@ -183,12 +254,431 @@ test('strict copy compliance: zero forbidden markup wording and valid GPT Store 
   const starters = listing.match(/^\d+\.\s+`[^`]+`/gm) || [];
   assert.equal(starters.length, 4, 'GPT_STORE_LISTING.md must define exactly 4 Conversation Starters');
 
-  // Russian setup card checks
+  // Russian 2026 setup card checks (chatgpt.com/plugins ZIP upload + remote OAuth 2.1 MCP)
   const ruCard = fs.readFileSync(path.join(ROOT, 'CHATGPT_SETUP_CARD_RU.md'), 'utf8');
-  assert.ok(ruCard.includes('chatgpt.com/gpts/editor'));
+  assert.ok(ruCard.includes('chatgpt.com/plugins'));
+  assert.ok(ruCard.includes('platform.openai.com/plugins'));
+  assert.ok(ruCard.includes('dist/chatgpt-aiboom-plugin.zip'));
   assert.ok(ruCard.includes('https://aiboom.ai/privacy'));
+  assert.ok(ruCard.includes('https://aiboom.ai/terms'));
   assert.ok(ruCard.includes('https://aiboom.ai/mcp'));
   assert.ok(ruCard.includes('$9/mo Wholesale Club'));
+});
+
+test('plugin.json conforms strictly to Agent Plugins 1.0.0 & OpenAI 2026 directory submission rules', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin.json'), 'utf8'));
+
+  // Agent Plugins 1.0.0 strict top-level allowlist (additionalProperties: false)
+  const ALLOWED_TOP_LEVEL = new Set([
+    '$schema', 'name', 'version', 'description', 'author',
+    'homepage', 'repository', 'license', 'keywords', 'extensions',
+  ]);
+  for (const key of Object.keys(manifest)) {
+    assert.ok(ALLOWED_TOP_LEVEL.has(key), `Unexpected top-level key in plugin.json: ${key}`);
+  }
+
+  assert.equal(manifest.$schema, 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json');
+  assert.match(manifest.name, /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/);
+  assert.ok(manifest.name.length >= 1 && manifest.name.length <= 64);
+  assert.match(manifest.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/);
+  assertSupportedText(manifest.description, 'description', { allowNewlines: true });
+  assert.ok(manifest.description.length <= 1024);
+
+  assert.ok(manifest.author && typeof manifest.author === 'object');
+  for (const k of Object.keys(manifest.author)) {
+    assert.ok(['name', 'email', 'url'].includes(k), `Unexpected author key: ${k}`);
+  }
+  assertSupportedText(manifest.author.name, 'author.name');
+  assert.ok(manifest.author.name.length <= 120);
+  assertSupportedText(manifest.author.email, 'author.email');
+  assertCleanHttpsUrl(manifest.author.url, 'author.url', { maxLen: 2048 });
+  assertCleanHttpsUrl(manifest.homepage, 'homepage', { maxLen: 2048 });
+  assert.ok(Array.isArray(manifest.keywords) && manifest.keywords.length <= 25);
+
+  const openai = manifest.extensions?.['com.openai'];
+  assert.ok(openai && typeof openai === 'object', 'extensions["com.openai"] is required');
+  assert.equal('apps' in openai, false, 'Public ZIP must NOT declare apps/.app.json');
+  assert.equal('hooks' in openai, false, 'Public ZIP must NOT declare lifecycle hooks');
+
+  // Onboarding skill check
+  assert.ok(typeof openai.onboardingSkill === 'string' && openai.onboardingSkill.startsWith('./skills/'));
+  assert.ok(fs.existsSync(path.join(ROOT, openai.onboardingSkill.slice(2))), 'onboardingSkill target must exist');
+
+  // Interface / final directory submission limits
+  const iface = openai.interface;
+  assert.ok(iface && typeof iface === 'object');
+  assertSupportedText(iface.displayName, 'interface.displayName');
+  assert.ok(iface.displayName.length <= 30, `displayName is ${iface.displayName.length} chars (final limit <= 30)`);
+  assertSupportedText(iface.shortDescription, 'interface.shortDescription');
+  assert.ok(iface.shortDescription.length <= 30, `shortDescription is ${iface.shortDescription.length} chars (final limit <= 30)`);
+  assertSupportedText(iface.longDescription, 'interface.longDescription', { allowNewlines: true });
+  assert.ok(iface.longDescription.length <= 4000);
+  assertSupportedText(iface.developerName, 'interface.developerName');
+  assert.ok(iface.developerName.length <= 80);
+  assert.ok(OPENAI_CATEGORIES.has(iface.category), `Unsupported OpenAI category: ${iface.category}`);
+
+  assert.ok(Array.isArray(iface.capabilities) && iface.capabilities.length >= 1 && iface.capabilities.length <= 20);
+  for (const cap of iface.capabilities) {
+    assertSupportedText(cap, 'interface.capability');
+    assert.ok(cap.length <= 120);
+  }
+
+  // Required public URLs
+  assertCleanHttpsUrl(iface.websiteURL, 'interface.websiteURL');
+  assertCleanHttpsUrl(iface.supportURL, 'interface.supportURL');
+  assertCleanHttpsUrl(iface.privacyPolicyURL, 'interface.privacyPolicyURL');
+  assertCleanHttpsUrl(iface.termsOfServiceURL, 'interface.termsOfServiceURL');
+  assert.equal(iface.privacyPolicyURL, 'https://aiboom.ai/privacy');
+  assert.equal(iface.termsOfServiceURL, 'https://aiboom.ai/terms');
+
+  // Starter prompts (<= 3, unique, single-line, <= 128 chars, zero @mentions)
+  assert.ok(Array.isArray(iface.defaultPrompt) && iface.defaultPrompt.length >= 1 && iface.defaultPrompt.length <= 3);
+  const normalizedPrompts = new Set();
+  for (const p of iface.defaultPrompt) {
+    assertSupportedText(p, 'interface.defaultPrompt');
+    assert.ok(p.length <= 128, `defaultPrompt exceeds 128 chars: ${p}`);
+    assert.equal(/@[A-Za-z0-9_-]+/.test(p), false, `defaultPrompt must not contain @mention: ${p}`);
+    const norm = p.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+    assert.equal(normalizedPrompts.has(norm), false, `Duplicate defaultPrompt: ${p}`);
+    normalizedPrompts.add(norm);
+  }
+
+  // Brand color contrast >= 2:1 (OpenAI submission requirement)
+  assert.ok(contrastRatio(iface.brandColor, '#FFFFFF') >= 2.0, 'brandColor must have >= 2:1 contrast vs white');
+  assert.ok(contrastRatio(iface.brandColorDark, '#212121') >= 2.0, 'brandColorDark must have >= 2:1 contrast vs #212121');
+
+  // Icons exist and are valid square PNGs (48..4096px, <= 5 MiB)
+  for (const iconKey of ['logo', 'logoDark', 'composerIcon', 'composerIconDark']) {
+    const rel = iface[iconKey];
+    assert.ok(typeof rel === 'string' && rel.startsWith('./assets/'), `interface.${iconKey} must start with ./assets/`);
+    const abs = path.join(ROOT, rel.slice(2));
+    assert.ok(fs.existsSync(abs), `interface.${iconKey} target missing: ${rel}`);
+    const buf = fs.readFileSync(abs);
+    assert.ok(buf.length > 0 && buf.length <= 5 * 1024 * 1024, `interface.${iconKey} exceeds 5 MiB`);
+    assert.deepEqual([...buf.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], `${iconKey}: valid PNG magic`);
+    assert.equal(buf.subarray(12, 16).toString('ascii'), 'IHDR');
+    const w = buf.readUInt32BE(16);
+    const h = buf.readUInt32BE(20);
+    assert.equal(w, h, `${iconKey}: icon must be square`);
+    assert.ok(w >= 48 && w <= 4096, `${iconKey}: icon width ${w} must be 48..4096px`);
+  }
+
+  // Review test cases (5 positive, 3 negative, zero credentials in ZIP)
+  const review = openai.review;
+  assert.ok(review && typeof review === 'object');
+  assert.equal('test_credentials' in review, false, 'ZIP must NEVER include test_credentials');
+  assert.equal('reviewer_instructions' in review, false, 'ZIP must NEVER include reviewer_instructions');
+  assert.equal(review.test_cases.positive.length, 5, 'Initial MCP review requires exactly 5 positive test cases');
+  for (const tc of review.test_cases.positive) {
+    assertSupportedText(tc.description, 'positive.description', { allowNewlines: true });
+    assertSupportedText(tc.prompt, 'positive.prompt', { allowNewlines: true });
+    assertSupportedText(tc.tools_triggered, 'positive.tools_triggered');
+    assertSupportedText(tc.expected_behavior, 'positive.expected_behavior', { allowNewlines: true });
+  }
+  assert.equal(review.test_cases.negative.length, 3, 'Initial MCP review requires exactly 3 negative test cases');
+  for (const tc of review.test_cases.negative) {
+    assertSupportedText(tc.description, 'negative.description', { allowNewlines: true });
+    assertSupportedText(tc.prompt, 'negative.prompt', { allowNewlines: true });
+  }
+
+  // Publication translations (subtitles <= 30 chars, single-line)
+  const translations = openai.publication?.translations || {};
+  for (const [locale, t] of Object.entries(translations)) {
+    assertSupportedText(t.subtitle, `translations.${locale}.subtitle`);
+    assert.ok(t.subtitle.length <= 30, `translations.${locale}.subtitle is ${t.subtitle.length} chars (must be <= 30)`);
+    assertSupportedText(t.description, `translations.${locale}.description`, { allowNewlines: true });
+    assert.ok(t.description.length <= 4000);
+  }
+
+  // Required brand offer phrasing (case-insensitive check for eternal wallet)
+  assert.ok(iface.longDescription.includes('$9/mo Wholesale Club'));
+  assert.ok(iface.longDescription.includes('60-80% cheaper than Higgsfield & Runway'));
+  assert.ok(iface.longDescription.includes('59 live models'));
+  assert.ok(/eternal USD wallet/i.test(iface.longDescription));
+  assert.ok(iface.longDescription.includes('100% auto-refund'));
+  assert.ok(iface.longDescription.includes('45 free credits'));
+});
+
+test('mcp.json conforms strictly to Agent Plugins 1.0.0 & OpenAI 2026 OAuth 2.1 DCR config', () => {
+  const mcp = JSON.parse(fs.readFileSync(path.join(ROOT, 'mcp.json'), 'utf8'));
+  assert.deepEqual(Object.keys(mcp).sort(), ['$schema', 'mcpServers']);
+  assert.equal(mcp.$schema, 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json');
+
+  const serverNames = Object.keys(mcp.mcpServers);
+  assert.deepEqual(serverNames, ['aiboom'], 'Public plugin must declare exactly one remote MCP server');
+
+  const srv = mcp.mcpServers.aiboom;
+  assert.equal(srv.type, 'streamable-http');
+  assert.equal(srv.url, 'https://aiboom.ai/mcp');
+  assertCleanHttpsUrl(srv.url, 'mcpServers.aiboom.url');
+  assert.equal('headers' in srv, false, 'Public remote MCP submissions must not include headers');
+
+  const auth = srv.extensions?.['com.openai']?.auth;
+  assert.ok(auth && typeof auth === 'object');
+  assert.equal(auth.type, 'oauth');
+  assert.equal(auth.authorizationUrl, 'https://aiboom.ai/oauth/authorize');
+  assert.equal(auth.tokenUrl, 'https://aiboom.ai/oauth/token');
+  assert.equal(auth.registrationUrl, 'https://aiboom.ai/oauth/register');
+  assert.equal(auth.authorizationServerBase, 'https://aiboom.ai');
+  assert.equal(auth.resource, 'https://aiboom.ai/mcp');
+  assertCleanHttpsUrl(auth.authorizationUrl, 'auth.authorizationUrl');
+  assertCleanHttpsUrl(auth.tokenUrl, 'auth.tokenUrl');
+  assertCleanHttpsUrl(auth.registrationUrl, 'auth.registrationUrl');
+  assert.deepEqual(auth.client, { mode: 'dcr' }, 'For DCR, client object must contain only { mode: "dcr" }');
+  assert.deepEqual(auth.baseScopes, ['read', 'generate']);
+  assert.equal('clientSecret' in auth, false, 'Never put clientSecret in ZIP');
+});
+
+test('bundled skills under skills/ conform to Agent Skills & OpenAI skill rules', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin.json'), 'utf8'));
+  const skillsRoot = path.join(ROOT, 'skills');
+  const entries = fs.readdirSync(skillsRoot, { withFileTypes: true });
+  assert.ok(entries.length >= 1, 'At least one skill directory is required');
+
+  const seenNames = new Set();
+  for (const dirent of entries) {
+    assert.equal(dirent.name.startsWith('.'), false, `Hidden dir not allowed: ${dirent.name}`);
+    assert.ok(dirent.isDirectory() && !dirent.isSymbolicLink(), `skills/${dirent.name} must be a real directory`);
+    const skillPath = path.join(skillsRoot, dirent.name, 'SKILL.md');
+    const raw = fs.readFileSync(skillPath, 'utf8');
+    const fmMatch = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]+)$/.exec(raw);
+    assert.ok(fmMatch, `${skillPath} must have YAML frontmatter and non-empty body`);
+    const fm = parseYamlStrict(fmMatch[1]);
+    assertSupportedText(fm.name, `${dirent.name}.name`);
+    assert.equal(fm.name, dirent.name, `Skill frontmatter name "${fm.name}" must match directory name "${dirent.name}"`);
+    assertSupportedText(fm.description, `${dirent.name}.description`);
+    assert.ok(fm.description.length <= 1024, `${dirent.name}.description must be <= 1024 chars`);
+    assert.ok(fmMatch[2].trim().length > 0, `${dirent.name} body must be non-empty`);
+    const combinedId = `${manifest.name}:${fm.name}`;
+    assert.ok(combinedId.length <= 64, `Combined skill identity exceeds 64 chars: ${combinedId}`);
+    assert.equal(seenNames.has(fm.name), false, `Duplicate skill name: ${fm.name}`);
+    seenNames.add(fm.name);
+  }
+  assert.ok(seenNames.has('aiboom-studio'));
+  assert.ok(seenNames.has('get-started'));
+});
+
+test('build-plugin-zip CRC32 matches IEEE 802.3 vector and rejects unsafe inputs', () => {
+  // Standard IEEE 802.3 CRC-32 check value for ASCII "123456789"
+  assert.equal(crc32(Buffer.from('123456789', 'ascii')), 0xcbf43926);
+
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aiboom-zip-neg-'));
+  try {
+    // 1. Safe build with .DS_Store inside skills/ must succeed (ignored cleanly)
+    const validDir = path.join(tmpRoot, 'valid');
+    fs.mkdirSync(path.join(validDir, 'assets'), { recursive: true });
+    fs.mkdirSync(path.join(validDir, 'skills', 'demo'), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, 'assets/aiboom-rec-lens-512.png'), path.join(validDir, 'assets/aiboom-rec-lens-512.png'));
+    fs.copyFileSync(path.join(ROOT, 'mcp.json'), path.join(validDir, 'mcp.json'));
+    fs.writeFileSync(path.join(validDir, 'skills', '.DS_Store'), 'junk');
+    fs.writeFileSync(path.join(validDir, 'skills', 'demo', 'SKILL.md'), '---\nname: demo\ndescription: Demo\n---\nBody\n');
+    fs.writeFileSync(
+      path.join(validDir, 'plugin.json'),
+      JSON.stringify({
+        $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+        name: 'demo',
+        extensions: { 'com.openai': { interface: { logo: './assets/aiboom-rec-lens-512.png' } } },
+      }),
+    );
+    const ok = buildPluginZip({ rootDir: validDir, outFile: path.join(tmpRoot, 'ok.zip') });
+    assert.equal(ok.entries.some((e) => e.path.includes('.DS_Store')), false);
+
+    // 2. Hidden directory in skills/ must be rejected
+    fs.mkdirSync(path.join(validDir, 'skills', '.hidden'), { recursive: true });
+    assert.throws(
+      () => buildPluginZip({ rootDir: validDir, outFile: path.join(tmpRoot, 'bad-hidden.zip') }),
+      /Hidden entry/,
+    );
+    fs.rmSync(path.join(validDir, 'skills', '.hidden'), { recursive: true, force: true });
+
+    // 3. Path traversal in interface.logo must be rejected
+    fs.writeFileSync(
+      path.join(validDir, 'plugin.json'),
+      JSON.stringify({
+        $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+        name: 'demo',
+        extensions: { 'com.openai': { interface: { logo: './assets/../../etc/passwd' } } },
+      }),
+    );
+    assert.throws(
+      () => buildPluginZip({ rootDir: validDir, outFile: path.join(tmpRoot, 'bad-trav.zip') }),
+      /unsafe path segments/,
+    );
+
+    // 4. Symlinked parent directory escaping plugin root must be rejected
+    const outsideDir = path.join(tmpRoot, 'outside');
+    fs.mkdirSync(outsideDir, { recursive: true });
+    fs.copyFileSync(path.join(ROOT, 'assets/aiboom-rec-lens-512.png'), path.join(outsideDir, 'escape.png'));
+    fs.rmSync(path.join(validDir, 'assets'), { recursive: true, force: true });
+    fs.symlinkSync(outsideDir, path.join(validDir, 'assets'));
+    fs.writeFileSync(
+      path.join(validDir, 'plugin.json'),
+      JSON.stringify({
+        $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
+        name: 'demo',
+        extensions: { 'com.openai': { interface: { logo: './assets/escape.png' } } },
+      }),
+    );
+    assert.throws(
+      () => buildPluginZip({ rootDir: validDir, outFile: path.join(tmpRoot, 'bad-sym.zip') }),
+      /escapes plugin root via symlink/,
+    );
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('dist/chatgpt-aiboom-plugin.zip builds deterministically and passes full ZIP integrity & content checks', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aiboom-zip-test-'));
+  const tmpZip1 = path.join(tmpDir, 'build1.zip');
+  const tmpZip2 = path.join(tmpDir, 'build2.zip');
+  const committedZipPath = path.join(ROOT, 'dist', 'chatgpt-aiboom-plugin.zip');
+
+  try {
+    const build1 = buildPluginZip({ outFile: tmpZip1 });
+    const build2 = buildPluginZip({ outFile: tmpZip2 });
+    assert.equal(build2.sha256, build1.sha256, 'ZIP build must be byte-for-byte deterministic');
+    assert.ok(build1.bytes > 0 && build1.bytes < 100 * 1024 * 1024);
+
+    // Committed dist/chatgpt-aiboom-plugin.zip must exist and match fresh deterministic build byte-for-byte
+    assert.ok(fs.existsSync(committedZipPath), 'dist/chatgpt-aiboom-plugin.zip must be built (run npm run build:zip)');
+    const committedSha = crypto.createHash('sha256').update(fs.readFileSync(committedZipPath)).digest('hex');
+    assert.equal(committedSha, build1.sha256, 'dist/chatgpt-aiboom-plugin.zip is stale — run npm run build:zip');
+
+    // Verify with unzip -t when available
+    try {
+      const unzipOut = execFileSync('unzip', ['-t', committedZipPath], { encoding: 'utf8' });
+      assert.ok(unzipOut.includes('No errors detected'), 'unzip -t must report zero errors');
+    } catch (err) {
+      if (err?.code !== 'ENOENT') throw err;
+    }
+
+    // Deep inspection via Python zipfile: paths, compression, CRC, Unix mode, byte-for-byte source equality
+    const pyInspect = execFileSync(
+      'python3',
+      [
+        '-c',
+        `
+import json, sys, zipfile
+zf = zipfile.ZipFile(sys.argv[1], 'r')
+bad = zf.testzip()
+assert bad is None, f"Corrupt member: {bad}"
+members = []
+for info in zf.infolist():
+    members.append({
+        "name": info.filename,
+        "size": info.file_size,
+        "flag_bits": info.flag_bits,
+        "external_attr": info.external_attr,
+    })
+print(json.dumps(members))
+`,
+        committedZipPath,
+      ],
+      { encoding: 'utf8' },
+    );
+
+    const members = JSON.parse(pyInspect);
+    const names = members.map((m) => m.name);
+    assert.deepEqual(names, [
+      'LICENSE',
+      'assets/aiboom-rec-lens-512.png',
+      'mcp.json',
+      'plugin.json',
+      'skills/aiboom-studio/SKILL.md',
+      'skills/get-started/SKILL.md',
+    ]);
+
+    const seenLower = new Set();
+    for (const m of members) {
+      assert.equal((m.flag_bits & 0x1) !== 0, false, `Archive entry must not be encrypted: ${m.name}`);
+      assert.equal((m.external_attr >>> 16), 0o100644, `Archive entry must have regular Unix mode 0644: ${m.name}`);
+      assert.equal(m.name.includes('\\'), false, `No backslashes allowed: ${m.name}`);
+      assert.equal(m.name.startsWith('/'), false, `No absolute paths allowed: ${m.name}`);
+      assert.equal(m.name.split('/').includes('..'), false, `No .. segments allowed: ${m.name}`);
+      assert.equal(m.name.split('/').includes(''), false, `No empty path segments allowed: ${m.name}`);
+      assert.ok(m.name.split('/').length <= 20, `Path depth <= 20: ${m.name}`);
+      const lower = m.name.normalize('NFC').toLowerCase();
+      assert.equal(seenLower.has(lower), false, `Normalization collision: ${m.name}`);
+      seenLower.add(lower);
+
+      // Byte-for-byte comparison with source file (using python3 zipfile so it works without unzip CLI too)
+      const extracted = execFileSync(
+        'python3',
+        ['-c', 'import sys, zipfile; sys.stdout.buffer.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]))', committedZipPath, m.name],
+      );
+      const source = fs.readFileSync(path.join(ROOT, m.name));
+      assert.deepEqual(extracted, source, `ZIP member ${m.name} must match source file byte-for-byte`);
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('live smoke against https://aiboom.ai (run with AIBOOM_LIVE_SMOKE=1)', { skip: process.env.AIBOOM_LIVE_SMOKE !== '1' }, async () => {
+  const mcp = JSON.parse(fs.readFileSync(path.join(ROOT, 'mcp.json'), 'utf8'));
+  const authCfg = mcp.mcpServers.aiboom.extensions['com.openai'].auth;
+  const fetchOpts = () => ({ signal: AbortSignal.timeout(10_000) });
+
+  // 1. OAuth 2.1 Authorization Server Metadata matches mcp.json 1:1
+  const asRes = await fetch('https://aiboom.ai/.well-known/oauth-authorization-server', fetchOpts());
+  assert.equal(asRes.status, 200);
+  const asJson = await asRes.json();
+  assert.equal(asJson.issuer, authCfg.authorizationServerBase);
+  assert.equal(asJson.authorization_endpoint, authCfg.authorizationUrl);
+  assert.equal(asJson.token_endpoint, authCfg.tokenUrl);
+  assert.equal(asJson.registration_endpoint, authCfg.registrationUrl);
+  assert.ok(asJson.code_challenge_methods_supported.includes('S256'));
+  for (const scope of authCfg.baseScopes) {
+    assert.ok(asJson.scopes_supported.includes(scope), `Live server must support scope ${scope}`);
+  }
+
+  // 2. OAuth Protected Resource Metadata matches https://aiboom.ai/mcp
+  const prRes = await fetch('https://aiboom.ai/.well-known/oauth-protected-resource', fetchOpts());
+  assert.equal(prRes.status, 200);
+  const prJson = await prRes.json();
+  assert.equal(prJson.resource, 'https://aiboom.ai/mcp');
+
+  // 3. Public MCP tool discovery returns all 4 tools & oauthRequired=true
+  const toolsRes = await fetch('https://aiboom.ai/mcp/tools', fetchOpts());
+  assert.equal(toolsRes.status, 200);
+  const toolsJson = await toolsRes.json();
+  assert.equal(toolsJson.oauthRequired, true);
+  assert.deepEqual(toolsJson.tools.map((t) => t.name).sort(), ['catalog', 'quote', 'start', 'status']);
+
+  // 4. Unauthenticated POST /mcp returns 401 with Bearer resource_metadata challenge
+  const mcpRes = await fetch('https://aiboom.ai/mcp', {
+    method: 'POST',
+    signal: AbortSignal.timeout(10_000),
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: MCP_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'smoke', version: '1.0' } },
+    }),
+  });
+  assert.equal(mcpRes.status, 401);
+  const wwwAuth = mcpRes.headers.get('www-authenticate') || '';
+  assert.ok(wwwAuth.includes('Bearer') && wwwAuth.includes('oauth-protected-resource'));
+
+  // 5. Legal & public listing URLs return HTTP 200
+  for (const url of ['https://aiboom.ai', 'https://aiboom.ai/privacy', 'https://aiboom.ai/terms']) {
+    const r = await fetch(url, fetchOpts());
+    assert.equal(r.status, 200, `${url} must return HTTP 200`);
+  }
+
+  // 6. Live catalog confirms active multi-category models, canonical IDs, and formatted USD prices
+  const catRes = await fetch('https://aiboom.ai/api/v2/wholesale/catalog', fetchOpts());
+  assert.equal(catRes.status, 200);
+  const catJson = await catRes.json();
+  assert.ok(catJson.total >= 50, `Expected >= 50 live models, got ${catJson.total}`);
+  assert.ok(catJson.counts.video > 0 && catJson.counts.photo > 0 && catJson.counts.audioTools > 0);
+  const vivix = catJson.models.find((m) => m.id === 'vivix_w12');
+  assert.ok(vivix, 'vivix_w12 must exist in live catalog');
+  assert.match(vivix.clubPrice, /^\$\d+\.\d{2,3}$/);
+  assert.ok(catJson.models.some((m) => m.id === 'suno-v6'), 'suno-v6 must exist in live catalog');
+  assert.ok(catJson.models.some((m) => m.id === 'kling45'), 'kling45 must exist in live catalog');
 });
 
 test('official REC Lens SVG and 512x512 PNG assets are structurally valid', () => {
@@ -293,7 +783,7 @@ test('worker: GET /v1/models filters catalog compactly and strips internal API c
       {
         id: 'vivix_w12', name: 'Vivix W1.2', kind: 'video', cat: 'video', tier: 'top', tag: 'VIDEO · TOP',
         unit: '5s', seconds: 5, available: true, apiCostMicroUsd: 50000, apiUsd: 0.05, apiPrice: '$0.050',
-        clubUsd: 0.06, retailUsd: 0.11, clubPrice: '$0.060', retailPrice: '$0.11',
+        clubUsd: 0.0675, retailUsd: 0.11, clubPrice: '$0.068', retailPrice: '$0.11',
       },
       {
         id: 'kling45', name: 'Kling 4.5 Preview', kind: 'video', cat: 'video', tier: 'top', tag: 'VIDEO · TOP',

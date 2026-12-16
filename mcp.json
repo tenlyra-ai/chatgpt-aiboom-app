@@ -1,0 +1,28 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "aiboom": {
+      "type": "streamable-http",
+      "url": "https://aiboom.ai/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://aiboom.ai/oauth/authorize",
+            "tokenUrl": "https://aiboom.ai/oauth/token",
+            "registrationUrl": "https://aiboom.ai/oauth/register",
+            "client": {
+              "mode": "dcr"
+            },
+            "authorizationServerBase": "https://aiboom.ai",
+            "resource": "https://aiboom.ai/mcp",
+            "baseScopes": [
+              "read",
+              "generate"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

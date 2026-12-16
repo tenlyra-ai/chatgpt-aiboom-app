@@ -144,7 +144,7 @@ components:
           description: Equivalent Retail credits
         clubPrice:
           type: string
-          description: Formatted Wholesale Club USD string (e.g. "$0.060")
+          description: Formatted Wholesale Club USD string (e.g. "$0.068")
         retailPrice:
           type: string
           description: Formatted Retail USD string (e.g. "$0.11")
