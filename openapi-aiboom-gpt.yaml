@@ -1,0 +1,537 @@
+openapi: 3.1.0
+info:
+  title: aiboom AI Studio — Live 59-Model Catalog & Quote API
+  version: 1.0.0
+  description: >
+    Official OpenAPI 3.1.0 Action schema for the aiboom AI Studio Custom GPT.
+    Connects directly to verified public production endpoints on https://aiboom.ai
+    (zero extra infrastructure, zero invented endpoints): live 59-model catalog
+    (29 video, 27 photo, 3 audio/tools), exact server price quotes for any duration
+    or resolution, $9/mo Wholesale Club tiers (60–80% cheaper than Higgsfield &
+    Runway), eternal USD wallet packs, competitor benchmarks, and MCP tool discovery.
+    For authenticated in-chat generation (catalog -> quote -> start -> status),
+    connect ChatGPT directly to https://aiboom.ai/mcp via OAuth 2.1 PKCE or deploy
+    the optional thin REST-over-MCP adapter in worker/.
+  contact:
+    name: aiboom AI Studio Support
+    url: https://aiboom.ai
+    email: support@aiboom.ai
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+  - url: https://aiboom.ai
+    description: Live aiboom AI Studio production server
+paths:
+  /api/v2/wholesale/catalog:
+    get:
+      operationId: getWholesaleCatalog
+      summary: Fetch live 59-model catalog, Wholesale Club plans, and competitor benchmarks
+      description: >
+        Returns all 59 live AI models on aiboom.ai (29 video, 27 photo, 3 audio/tools)
+        with real-time Wholesale Club and Retail USD rates, $9/mo Club & $49/mo Agency
+        plans, eternal USD wallet packs, and Higgsfield/Runway/Kling benchmarks (~39 KB).
+      x-openai-isConsequential: false
+      parameters:
+        - name: channel
+          in: query
+          required: false
+          description: Pricing channel (defaults to web).
+          schema:
+            type: string
+            enum:
+              - web
+              - iap
+            default: web
+      responses:
+        "200":
+          description: Live 59-model catalog, plans, wallet packs, and competitor benchmarks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WholesaleCatalogResponse"
+  /api/v2/wholesale/quote:
+    post:
+      operationId: quoteGeneration
+      summary: Calculate an exact live USD & credit price quote for any model configuration
+      description: >
+        Computes a live server quote for any of the 59 aiboom.ai models (video, photo,
+        music, 4K upscale, or Seed Audio 1.5 dubbing) with custom duration, resolution,
+        aspect ratio, and reference count. Read-only estimate; spends 0 credits.
+      x-openai-isConsequential: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WholesaleQuoteRequest"
+      responses:
+        "200":
+          description: Exact server-calculated Wholesale Club and Retail price quote
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WholesaleQuoteResponse"
+        "400":
+          description: Invalid model ID, duration, resolution, or aspect ratio
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v2/wholesale/status:
+    get:
+      operationId: getPlansAndWalletStatus
+      summary: Fetch current Wholesale Club plans, eternal USD wallet packs, and payment rails
+      description: >
+        Returns live membership tiers ($9/mo or $69/yr Wholesale Club, $49/mo or
+        $390/yr Agency / Pro), welcome bonuses, eternal USD wallet top-up packs
+        ($15/$30/$50/$100 that never expire), and supported payment rails.
+      x-openai-isConsequential: false
+      responses:
+        "200":
+          description: Live membership plans, wallet packs, and payment options
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WholesaleStatusResponse"
+  /mcp/tools:
+    get:
+      operationId: getMcpTools
+      summary: Inspect live aiboom MCP generation tool schemas (OAuth 2.1)
+      description: >
+        Returns live Streamable HTTP MCP discovery metadata (protocol 2025-03-26,
+        oauthRequired: true) and input schemas for the 4 authenticated generation
+        tools available at https://aiboom.ai/mcp (catalog, quote, start, status).
+      x-openai-isConsequential: false
+      responses:
+        "200":
+          description: Live MCP protocol metadata and 4 tool schemas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpToolsDiscoveryResponse"
+components:
+  schemas:
+    CategoryCounts:
+      type: object
+      properties:
+        video:
+          type: integer
+          description: Number of live video models (29)
+        photo:
+          type: integer
+          description: Number of live photo/image models (27)
+        audioTools:
+          type: integer
+          description: Number of live audio & utility tools (3)
+    ModelResolutionPrice:
+      type: object
+      properties:
+        resolution:
+          type: string
+          description: Resolution tier (e.g. 480p, 720p, 1080p, 2k)
+        clubUsd:
+          type: number
+          description: Wholesale Club USD price for this resolution
+        retailUsd:
+          type: number
+          description: Retail pay-as-you-go USD price for this resolution
+        clubCredits:
+          type: integer
+          description: Equivalent Wholesale Club credits
+        retailCredits:
+          type: integer
+          description: Equivalent Retail credits
+        clubPrice:
+          type: string
+          description: Formatted Wholesale Club USD string (e.g. "$0.060")
+        retailPrice:
+          type: string
+          description: Formatted Retail USD string (e.g. "$0.11")
+    CatalogModel:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Canonical model ID used in quote requests (e.g. vivix_w12, kling45, happywan, magi2, seedance25, nano_banana_3, suno-v6)
+        name:
+          type: string
+          description: Human-readable model name
+        kind:
+          type: string
+          description: Media kind (video, image, audio, tool)
+        cat:
+          type: string
+          description: Catalog category (video, photo, audio)
+        tier:
+          type: string
+          description: Model tier (top, value, etc.)
+        tag:
+          type: string
+          description: Short display badge
+        unit:
+          type: string
+          description: Billing unit (e.g. 5s, 1 image, 2 tracks, 10s dub)
+        seconds:
+          type: number
+          description: Base duration in seconds for video/audio models
+        available:
+          type: boolean
+          description: Whether the model is currently live
+        clubUsd:
+          type: number
+          description: Wholesale Club base USD price
+        retailUsd:
+          type: number
+          description: Retail pay-as-you-go base USD price
+        clubCredits:
+          type: integer
+          description: Wholesale Club credit equivalent
+        retailCredits:
+          type: integer
+          description: Retail credit equivalent
+        clubPrice:
+          type: string
+          description: Formatted Wholesale Club USD price
+        retailPrice:
+          type: string
+          description: Formatted Retail USD price
+        resolutions:
+          type: array
+          description: Optional per-resolution pricing breakdown for multi-resolution video models
+          items:
+            $ref: "#/components/schemas/ModelResolutionPrice"
+    WholesalePlan:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Plan identifier (club-month, club-year, agency-month, agency-year)
+        tier:
+          type: string
+          description: Tier name (club or agency)
+        billingCycle:
+          type: string
+          description: Billing cycle (monthly or annual)
+        name:
+          type: string
+          description: Display plan name
+        priceUsd:
+          type: number
+          description: Total billed USD price for the billing cycle
+        monthlyUsd:
+          type: number
+          description: Effective monthly USD price
+        discountPct:
+          type: number
+          description: Annual discount percentage
+        capUsd:
+          type: number
+          description: Monthly wholesale volume cap in USD ($25 Club / $150 Agency)
+        welcomeBonusUsd:
+          type: number
+          description: Included welcome USD bonus ($1 monthly / $2 annual)
+        maxParallel:
+          type: integer
+          description: Maximum parallel wholesale renders
+        maxHourly:
+          type: integer
+          description: Maximum hourly wholesale renders
+        maxDaily:
+          type: integer
+          description: Maximum daily wholesale renders
+        priority:
+          type: boolean
+          description: Whether priority queue is included
+    WalletPack:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Pack identifier (wallet-usd-15, wallet-usd-30, wallet-usd-50, wallet-usd-100)
+        package:
+          type: string
+          description: Package slug
+        priceUsd:
+          type: number
+          description: USD top-up amount
+        v2Credits:
+          type: integer
+          description: Equivalent studio credits
+        eternal:
+          type: boolean
+          description: True — balance never expires
+    CompetitorBenchmark:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Competitor identifier (higgsfield, runway, kling, freepik)
+        name:
+          type: string
+          description: Competitor brand name
+        plan:
+          type: string
+          description: Benchmark competitor subscription tier
+        monthlyUsd:
+          type: number
+          description: Monthly subscription price in USD
+        rollover:
+          type: boolean
+          description: Whether unused credits roll over forever
+        autoRefund:
+          type: boolean
+          description: Whether failed generations auto-refund 100%
+        vivixRange:
+          type: string
+          description: Typical competitor USD range for fast 5s video clips
+        nb3Range:
+          type: string
+          description: Typical competitor USD range for 2K photoreal images
+        kling4Range:
+          type: string
+          description: Typical competitor USD range for cinema 5s video clips
+        seedance25Range:
+          type: string
+          description: Typical competitor USD range for flagship audio-synced video
+    PaymentMethods:
+      type: object
+      properties:
+        stars:
+          type: boolean
+          description: Telegram Stars supported
+        card:
+          type: boolean
+          description: Bank cards supported
+        lava:
+          type: boolean
+          description: Global USD cards & Apple/Google Pay via Lava.top supported
+    WholesaleCatalogResponse:
+      type: object
+      properties:
+        total:
+          type: integer
+          description: Total number of live models (59)
+        counts:
+          $ref: "#/components/schemas/CategoryCounts"
+        channel:
+          type: string
+          description: Pricing channel (web or iap)
+        currency:
+          type: string
+          description: Currency code (USD)
+        affiliatePct:
+          type: number
+          description: Recurring affiliate commission percentage on Club/Agency subscriptions (20)
+        welcomeBonusMonthlyUsd:
+          type: number
+          description: Welcome bonus in USD for monthly plans
+        welcomeBonusAnnualUsd:
+          type: number
+          description: Welcome bonus in USD for annual plans
+        models:
+          type: array
+          description: All 59 live AI models with pricing
+          items:
+            $ref: "#/components/schemas/CatalogModel"
+        plans:
+          type: array
+          description: Wholesale Club & Agency subscription plans
+          items:
+            $ref: "#/components/schemas/WholesalePlan"
+        walletPacks:
+          type: array
+          description: Eternal USD wallet top-up packs
+          items:
+            $ref: "#/components/schemas/WalletPack"
+        competitors:
+          type: array
+          description: Competitor subscription & per-generation benchmark ranges
+          items:
+            $ref: "#/components/schemas/CompetitorBenchmark"
+        payments:
+          $ref: "#/components/schemas/PaymentMethods"
+    DubQuoteOptions:
+      type: object
+      properties:
+        stems:
+          type: boolean
+          description: Set true to include separated audio stems in Seed Audio 1.5 dubbing quote
+    WholesaleQuoteRequest:
+      type: object
+      required:
+        - modelId
+      properties:
+        modelId:
+          type: string
+          description: >
+            Canonical model ID from getWholesaleCatalog, e.g. vivix_w12, kling45,
+            happywan, magi2, seedance25, kling4, nano_banana_3, nano_banana_pro,
+            ideogram_v3, flux31, suno-v6, seed_audio_15, image_upscale.
+        seconds:
+          type: number
+          description: Duration in whole seconds for video or dubbing models (e.g. 5, 10, 15, 30, 45 depending on model).
+        aspect:
+          type: string
+          description: Frame aspect ratio (e.g. 9:16, 16:9, 1:1, 4:5).
+        resolution:
+          type: string
+          description: Video resolution tier supported by the chosen model (e.g. 480p, 720p, 1080p, 2k).
+        refCount:
+          type: integer
+          minimum: 0
+          maximum: 10
+          description: Number of reference images attached (some models add a reference surcharge).
+        channel:
+          type: string
+          enum:
+            - web
+            - iap
+          description: Pricing channel (defaults to web).
+        dub:
+          $ref: "#/components/schemas/DubQuoteOptions"
+    WholesaleQuoteResponse:
+      type: object
+      properties:
+        modelId:
+          type: string
+          description: Resolved canonical model ID
+        name:
+          type: string
+          description: Model display name
+        kind:
+          type: string
+          description: Media kind (video, image, audio, tool)
+        tier:
+          type: string
+          description: Model tier
+        seconds:
+          type: number
+          description: Resolved video/audio duration in seconds
+        aspect:
+          type: string
+          description: Resolved aspect ratio
+        quality:
+          type: string
+          description: Resolved quality label (e.g. 720p, 1080p, 2K, stereo)
+        resolution:
+          type: string
+          description: Resolved resolution string for video models
+        refCount:
+          type: integer
+          description: Number of reference images priced into the quote
+        channel:
+          type: string
+          description: Pricing channel used
+        clubUsd:
+          type: number
+          description: Exact Wholesale Club USD price for this configuration
+        retailUsd:
+          type: number
+          description: Exact Retail pay-as-you-go USD price for this configuration
+        clubCredits:
+          type: integer
+          description: Equivalent Wholesale Club credits
+        retailCredits:
+          type: integer
+          description: Equivalent Retail credits
+        standardCredits:
+          type: integer
+          description: Standard credit price used in legacy credit packs and free starter trials
+        effectiveUsd:
+          type: number
+          description: Effective USD rate returned for current session state
+        effectivePrice:
+          type: string
+          description: Formatted effective USD price string
+        effectiveCredits:
+          type: integer
+          description: Effective credits for current session state
+        billingMode:
+          type: string
+          description: Active billing mode (wholesale or retail_overflow)
+        savingsUsd:
+          type: number
+          description: Direct savings in USD when Wholesale Club is active
+        shieldReason:
+          type: string
+          description: Session evaluation note (guest for public quotes)
+    WholesaleStatusResponse:
+      type: object
+      properties:
+        authenticated:
+          type: boolean
+          description: False for unauthenticated public status lookups
+        active:
+          type: boolean
+          description: Whether a Wholesale Club membership is active for the caller
+        status:
+          type: string
+          description: Membership status (guest for public lookups)
+        currency:
+          type: string
+          description: Currency code (USD)
+        affiliatePct:
+          type: number
+          description: Recurring affiliate percentage on Club & Agency plans (20)
+        welcomeBonusMonthlyUsd:
+          type: number
+          description: Welcome USD bonus for monthly plans ($1)
+        welcomeBonusAnnualUsd:
+          type: number
+          description: Welcome USD bonus for annual plans ($2)
+        plans:
+          type: array
+          items:
+            $ref: "#/components/schemas/WholesalePlan"
+        walletPacks:
+          type: array
+          items:
+            $ref: "#/components/schemas/WalletPack"
+        payments:
+          $ref: "#/components/schemas/PaymentMethods"
+    McpToolInputSchema:
+      type: object
+      properties:
+        type:
+          type: string
+          description: JSON Schema root type (object)
+        required:
+          type: array
+          description: Required input argument names
+          items:
+            type: string
+    McpToolDefinition:
+      type: object
+      properties:
+        name:
+          type: string
+          description: MCP tool name (catalog, quote, start, or status)
+        description:
+          type: string
+          description: Tool description and safety rules
+        inputSchema:
+          $ref: "#/components/schemas/McpToolInputSchema"
+    McpToolsDiscoveryResponse:
+      type: object
+      properties:
+        protocol:
+          type: string
+          description: Supported MCP protocol version (2025-03-26)
+        oauthRequired:
+          type: boolean
+          description: True — authenticated generation calls to POST /mcp require an OAuth 2.1 Bearer token
+        tools:
+          type: array
+          description: Available aiboom MCP generation tools
+          items:
+            $ref: "#/components/schemas/McpToolDefinition"
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Human-readable error message
+        code:
+          type: string
+          description: Machine-readable error code

@@ -1,0 +1,524 @@
+openapi: 3.1.0
+info:
+  title: aiboom AI Studio — Optional REST-over-MCP Adapter for ChatGPT Actions
+  version: 1.0.0
+  description: >
+    Optional flat REST OpenAPI 3.1.0 schema backed by worker/src/index.js
+    (Cloudflare Worker free tier). Translates flat REST Actions into live
+    https://aiboom.ai/api/v2/wholesale/* and https://aiboom.ai/mcp JSON-RPC 2.0
+    calls, with compact filtered model search (<10 KB) and explicit confirmation
+    (`x-openai-isConsequential: true`) before spending credits on /v1/mcp/start.
+    Replace `servers[0].url` with your deployed Worker URL before importing.
+  contact:
+    name: aiboom AI Studio Support
+    url: https://aiboom.ai
+    email: support@aiboom.ai
+servers:
+  - url: https://chatgpt-aiboom-rest-adapter.your-subdomain.workers.dev
+    description: Deployed Cloudflare Worker thin REST adapter (proxies strictly to https://aiboom.ai)
+paths:
+  /v1/models:
+    get:
+      operationId: searchModels
+      summary: Search and filter aiboom's 59 live AI models with Wholesale Club pricing
+      description: >
+        Returns a compact filtered subset of the 59 live models from aiboom.ai
+        along with $9/mo Wholesale Club plans, eternal USD wallet packs, and
+        Higgsfield/Runway/Kling/Freepik benchmarks.
+      x-openai-isConsequential: false
+      parameters:
+        - name: category
+          in: query
+          required: false
+          description: Filter by category
+          schema:
+            type: string
+            enum:
+              - all
+              - video
+              - photo
+              - audio
+              - tool
+            default: all
+        - name: q
+          in: query
+          required: false
+          description: Optional case-insensitive search substring (e.g. kling, vivix, nano, suno)
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of models to return (1-59, default 20)
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 59
+            default: 20
+        - name: channel
+          in: query
+          required: false
+          description: Pricing channel (web or iap)
+          schema:
+            type: string
+            enum:
+              - web
+              - iap
+            default: web
+      responses:
+        "200":
+          description: Compact filtered catalog response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FilteredModelsResponse"
+  /v1/quote/public:
+    post:
+      operationId: quotePublicUsd
+      summary: Estimate public Wholesale Club & Retail USD price (no auth, 0 spend)
+      description: >
+        Proxies to live POST https://aiboom.ai/api/v2/wholesale/quote to get exact
+        Wholesale Club and Retail USD rates for any of the 59 models.
+      x-openai-isConsequential: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicQuoteRequest"
+      responses:
+        "200":
+          description: Exact USD & credit estimate
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicQuoteResponse"
+        "400":
+          description: Invalid parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/mcp/catalog:
+    get:
+      operationId: getMcpCatalog
+      summary: Fetch authenticated MCP model catalog with live credit pricing
+      description: >
+        Calls the authenticated aiboom MCP `catalog` tool and optionally filters
+        by category or search query. Requires a user Bearer MCP token.
+      x-openai-isConsequential: false
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: category
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - all
+              - video
+              - photo
+              - audio
+              - tool
+            default: all
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 59
+            default: 25
+      responses:
+        "200":
+          description: Authenticated MCP catalog slice
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpCatalogResponse"
+        "401":
+          description: Missing or invalid Bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/mcp/quote:
+    post:
+      operationId: createMcpQuote
+      summary: Request a server-signed 10-minute quoteToken & exact credit cost (0 spend)
+      description: >
+        Always call this before startMcpGeneration. Returns the exact credit cost
+        and one-time signed quoteToken valid for 10 minutes. Show the credit cost
+        to the user and wait for explicit approval before starting generation.
+      x-openai-isConsequential: false
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/McpQuoteRequest"
+      responses:
+        "200":
+          description: Signed MCP quote with one-time quoteToken
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpQuoteResponse"
+        "400":
+          description: Invalid model or parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid Bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/mcp/start:
+    post:
+      operationId: startMcpGeneration
+      summary: Launch AI video, 2K photo, or Suno V6 generation using a confirmed quoteToken
+      description: >
+        Spends credits from the user's aiboom balance using a confirmed one-time
+        quoteToken from createMcpQuote. Failed upstream renders auto-refund 100%.
+        Always confirm the quote with the user first.
+      x-openai-isConsequential: true
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/McpStartRequest"
+      responses:
+        "200":
+          description: Generation job queued on aiboom.ai
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpJobResponse"
+        "400":
+          description: Invalid or expired quoteToken or prompt/URL error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid Bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: quoteToken already used or reference count mismatch
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/mcp/status/{jobId}:
+    get:
+      operationId: getMcpJobStatus
+      summary: Poll generation status and retrieve temporary signed media download URLs
+      description: >
+        Checks the current status of a generation job started with startMcpGeneration
+        and returns temporary signed MP4, PNG, or MP3 URLs once completed.
+      x-openai-isConsequential: false
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          description: Job ID returned by startMcpGeneration
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Current job status and signed media URLs if finished
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/McpStatusResponse"
+        "401":
+          description: Missing or invalid Bearer token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Personal aiboom MCP Bearer token generated in https://aiboom.ai (MCP tab)
+  schemas:
+    CompactModel:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+        category:
+          type: string
+        tier:
+          type: string
+        tag:
+          type: string
+        unit:
+          type: string
+        seconds:
+          type: number
+        available:
+          type: boolean
+        clubUsd:
+          type: number
+        retailUsd:
+          type: number
+        clubPrice:
+          type: string
+        retailPrice:
+          type: string
+    FilteredModelsResponse:
+      type: object
+      properties:
+        total:
+          type: integer
+        matched:
+          type: integer
+        returned:
+          type: integer
+        channel:
+          type: string
+        currency:
+          type: string
+        studioUrl:
+          type: string
+        models:
+          type: array
+          items:
+            $ref: "#/components/schemas/CompactModel"
+    PublicQuoteRequest:
+      type: object
+      required:
+        - modelId
+      properties:
+        modelId:
+          type: string
+        seconds:
+          type: number
+        aspect:
+          type: string
+        resolution:
+          type: string
+        refCount:
+          type: integer
+          minimum: 0
+          maximum: 10
+        channel:
+          type: string
+          enum:
+            - web
+            - iap
+    PublicQuoteResponse:
+      type: object
+      properties:
+        modelId:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+        seconds:
+          type: number
+        aspect:
+          type: string
+        quality:
+          type: string
+        clubUsd:
+          type: number
+        retailUsd:
+          type: number
+        clubCredits:
+          type: integer
+        retailCredits:
+          type: integer
+        standardCredits:
+          type: integer
+        effectivePrice:
+          type: string
+    McpCatalogModel:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+        tier:
+          type: string
+        credits:
+          type: number
+        creditsPer5s:
+          type: number
+        durations:
+          type: array
+          items:
+            type: number
+        aspects:
+          type: array
+          items:
+            type: string
+        resolutions:
+          type: array
+          items:
+            type: string
+        defaultResolution:
+          type: string
+        maxRefs:
+          type: integer
+        available:
+          type: boolean
+    McpCatalogResponse:
+      type: object
+      properties:
+        total:
+          type: integer
+        matched:
+          type: integer
+        returned:
+          type: integer
+        note:
+          type: string
+        models:
+          type: array
+          items:
+            $ref: "#/components/schemas/McpCatalogModel"
+    McpQuoteRequest:
+      type: object
+      required:
+        - modelId
+      properties:
+        modelId:
+          type: string
+          description: Model ID from catalog (e.g. vivix_w12, kling45, happywan, nano_banana_3, suno-v6)
+        seconds:
+          type: number
+        aspect:
+          type: string
+        resolution:
+          type: string
+        refCount:
+          type: integer
+          minimum: 0
+          maximum: 10
+    McpQuoteResponse:
+      type: object
+      properties:
+        quoteId:
+          type: string
+        quoteToken:
+          type: string
+        modelId:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+        credits:
+          type: number
+        seconds:
+          type: number
+        aspect:
+          type: string
+        resolution:
+          type: string
+        refCount:
+          type: integer
+        expiresInSec:
+          type: integer
+        confirmRequired:
+          type: boolean
+    McpStartRequest:
+      type: object
+      required:
+        - quoteToken
+        - prompt
+      properties:
+        quoteToken:
+          type: string
+          description: Signed one-time token returned by createMcpQuote
+        prompt:
+          type: string
+          description: Detailed anti-plastic scene prompt or music lyrics/style
+        imageUrls:
+          type: array
+          description: Optional public https:// reference image URLs
+          items:
+            type: string
+        audioUrls:
+          type: array
+          description: Optional public https:// voice audio URL (Seedance 2.5 / 2.5 Flash only)
+          items:
+            type: string
+    McpJobResponse:
+      type: object
+      properties:
+        jobId:
+          type: string
+        status:
+          type: string
+        creditsSpent:
+          type: number
+        modelId:
+          type: string
+    McpStatusResponse:
+      type: object
+      properties:
+        jobId:
+          type: string
+        status:
+          type: string
+        resultUrl:
+          type: string
+        resultUrls:
+          type: array
+          items:
+            type: string
+        videoUrl:
+          type: string
+        imageUrl:
+          type: string
+        audioUrls:
+          type: array
+          items:
+            type: string
+        mediaUrls:
+          type: array
+          items:
+            type: string
+        refunded:
+          type: boolean
+        error:
+          type: string
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        code:
+          type: string

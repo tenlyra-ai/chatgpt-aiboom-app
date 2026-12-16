@@ -1,0 +1,19 @@
+{
+  "name": "chatgpt-aiboom-app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Official aiboom AI Studio ChatGPT Store Custom GPT, OpenAPI 3.1 Action, Native MCP Connector & Thin REST Adapter Kit",
+  "license": "MIT",
+  "homepage": "https://aiboom.ai",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tenlyra-ai/chatgpt-aiboom-app.git"
+  },
+  "scripts": {
+    "test": "node --test test/validate.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "chatgpt-aiboom-rest-adapter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Optional zero-dependency Cloudflare Worker thin REST-over-MCP adapter for ChatGPT Custom GPT Actions",
+  "license": "MIT",
+  "main": "src/index.js",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  }
+}
