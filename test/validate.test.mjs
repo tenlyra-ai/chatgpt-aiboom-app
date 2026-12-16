@@ -328,8 +328,12 @@ test('plugin.json conforms strictly to Agent Plugins 1.0.0 & OpenAI 2026 directo
   assertCleanHttpsUrl(iface.supportURL, 'interface.supportURL');
   assertCleanHttpsUrl(iface.privacyPolicyURL, 'interface.privacyPolicyURL');
   assertCleanHttpsUrl(iface.termsOfServiceURL, 'interface.termsOfServiceURL');
+  assert.equal(iface.displayName, 'aiboom Studio');
+  assert.equal(iface.websiteURL, 'https://aiboom.ai');
+  assert.equal(iface.supportURL, 'https://aiboom.ai', 'supportURL must not point to /terms');
   assert.equal(iface.privacyPolicyURL, 'https://aiboom.ai/privacy');
   assert.equal(iface.termsOfServiceURL, 'https://aiboom.ai/terms');
+  assert.equal(manifest.author.email, 'support@aiboom.ai');
 
   // Starter prompts (<= 3, unique, single-line, <= 128 chars, zero @mentions)
   assert.ok(Array.isArray(iface.defaultPrompt) && iface.defaultPrompt.length >= 1 && iface.defaultPrompt.length <= 3);
@@ -390,13 +394,117 @@ test('plugin.json conforms strictly to Agent Plugins 1.0.0 & OpenAI 2026 directo
     assert.ok(t.description.length <= 4000);
   }
 
-  // Required brand offer phrasing (case-insensitive check for eternal wallet)
-  assert.ok(iface.longDescription.includes('$9/mo Wholesale Club'));
-  assert.ok(iface.longDescription.includes('60-80% cheaper than Higgsfield & Runway'));
-  assert.ok(iface.longDescription.includes('59 live models'));
-  assert.ok(/eternal USD wallet/i.test(iface.longDescription));
-  assert.ok(iface.longDescription.includes('100% auto-refund'));
-  assert.ok(iface.longDescription.includes('45 free credits'));
+  // Capability-focused description checks (OpenAI Directory 0-warning policy)
+  assert.ok(iface.longDescription.includes('aiboom Studio'));
+  assert.ok(/credit/i.test(iface.longDescription));
+  assert.ok(/automatic credit refund/i.test(iface.longDescription));
+  assert.ok(iface.longDescription.includes('https://aiboom.ai/mcp'));
+});
+
+test('OpenAI Directory 0-warning policy compliance across all packaged plugin ZIP text', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin.json'), 'utf8'));
+
+  // Collect all string leaf values from plugin.json (excluding structural $schema URL)
+  const stringValues = [];
+  function walkStrings(node, trail) {
+    if (typeof node === 'string') {
+      if (trail !== 'root.$schema') stringValues.push({ trail, text: node });
+      return;
+    }
+    if (Array.isArray(node)) {
+      node.forEach((item, idx) => walkStrings(item, `${trail}[${idx}]`));
+      return;
+    }
+    if (node && typeof node === 'object') {
+      for (const [k, v] of Object.entries(node)) {
+        walkStrings(v, `${trail}.${k}`);
+      }
+    }
+  }
+  walkStrings(manifest, 'root');
+
+  const packagedDocs = [
+    ...stringValues.map(({ trail, text }) => ({ label: `plugin.json:${trail}`, text })),
+    { label: 'skills/aiboom-studio/SKILL.md', text: fs.readFileSync(path.join(ROOT, 'skills/aiboom-studio/SKILL.md'), 'utf8') },
+    { label: 'skills/get-started/SKILL.md', text: fs.readFileSync(path.join(ROOT, 'skills/get-started/SKILL.md'), 'utf8') },
+    { label: 'LICENSE', text: fs.readFileSync(path.join(ROOT, 'LICENSE'), 'utf8') },
+  ];
+
+  // Finding 1: zero pricing, subscriptions, or promotional / free-credit claims
+  const finding1Pricing = [
+    /\$\s*\d/,
+    /\/mo\b/i,
+    /\/yr\b/i,
+    /\bwholesale\s+club\b/i,
+    /\bsubscription/i,
+    /\bfree\s+credit/i,
+    /\bwallet\b/i,
+    /\bdiscount/i,
+    /\bpromo(?:tion)?\b/i,
+    /подписк/i,
+    /бесплатн/i,
+    /кошел[её]к/i,
+    /оптовы/i,
+    /grátis|\bgratis\b/i,
+    /suscripci|assinatura|carteira|billetera/i,
+  ];
+
+  // Finding 2: zero comparative or disparaging claims
+  const finding2Comparisons = [
+    /\bcheaper\b/i,
+    /\bbetter\s+than\b/i,
+    /\bfaster\s+than\b/i,
+    /\bvs\.?\b/i,
+    /\bcompetitor/i,
+    /дешевле/i,
+    /mais\s+barat|más\s+barat/i,
+  ];
+
+  // Finding 3: zero third-party AI assistant, model, or platform brand names
+  const finding3ThirdPartyBrands = [
+    /\bhiggsfield\b/i,
+    /\brunway\b/i,
+    /\bkling\b/i,
+    /\bvivix\b/i,
+    /\bhappywan\b/i,
+    /\bmagi-?2\b/i,
+    /\bseedance\b/i,
+    /\bsuno\b/i,
+    /\bnano[\s_-]*banana\b/i,
+    /\bflux\b/i,
+    /\bideogram\b/i,
+    /\bseed[\s_-]*audio\b/i,
+    /\bseedream\b/i,
+    /\bchatgpt\b/i,
+    /\bcodex\b/i,
+    /\bopenai\b/i,
+    /\bclaude\b/i,
+    /\bgemini\b/i,
+    /\banthropic\b/i,
+    /\bmidjourney\b/i,
+    /\bsora\b/i,
+    /\bveo\b/i,
+    /\bluma\b/i,
+    /\bpika\b/i,
+    /\belevenlabs\b/i,
+    /\bunreal\s+engine\b/i,
+    /\bgpt\b/i,
+    /\bgoogle\b/i,
+    /\bapple\b/i,
+    /\btelegram\b/i,
+  ];
+
+  for (const { label, text } of packagedDocs) {
+    for (const re of finding1Pricing) {
+      assert.equal(re.test(text), false, `Policy Finding 1 (pricing/promo) ${re} found in ${label}`);
+    }
+    for (const re of finding2Comparisons) {
+      assert.equal(re.test(text), false, `Policy Finding 2 (comparison) ${re} found in ${label}`);
+    }
+    for (const re of finding3ThirdPartyBrands) {
+      assert.equal(re.test(text), false, `Policy Finding 3 (third-party brand) ${re} found in ${label}`);
+    }
+  }
 });
 
 test('mcp.json conforms strictly to Agent Plugins 1.0.0 & OpenAI 2026 OAuth 2.1 DCR config', () => {

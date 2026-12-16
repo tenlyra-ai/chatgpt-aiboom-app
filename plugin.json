@@ -1,29 +1,24 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "aiboom-ai-studio",
-  "version": "1.0.0",
-  "description": "Generate AI videos, 2K photos, and Suno V6 music across 59 live models on aiboom.ai ($9/mo Wholesale Club on web/app, 60-80% cheaper than Higgsfield & Runway).",
+  "version": "1.0.1",
+  "description": "Generate videos, high-resolution images, and stereo music across the live aiboom Studio catalog with exact server credit quotes and job status tracking.",
   "author": {
     "name": "aiboom",
     "email": "support@aiboom.ai",
     "url": "https://aiboom.ai"
   },
   "homepage": "https://aiboom.ai",
-  "repository": "https://github.com/tenlyra-ai/chatgpt-aiboom-app",
   "license": "MIT",
   "keywords": [
-    "ai-video",
     "video-generation",
     "image-generation",
     "music-generation",
-    "kling",
-    "vivix",
-    "happywan",
-    "suno",
-    "nano-banana",
-    "flux",
+    "audio-generation",
+    "image-upscaling",
     "storyboard",
-    "reels",
+    "filmmaking",
+    "creative-studio",
     "mcp",
     "aiboom"
   ],
@@ -31,26 +26,26 @@
     "com.openai": {
       "onboardingSkill": "./skills/get-started/SKILL.md",
       "interface": {
-        "displayName": "aiboom AI Studio",
-        "shortDescription": "59 AI Video, Photo & Music",
-        "longDescription": "Create studio-grade AI videos, 2K photos, and stereo music directly from ChatGPT and Codex across 59 live models on aiboom.ai — including Kling 4.5, Vivix W1.2, HappyWan, MAGI-2, Seedance 2.5, Nano Banana 3, Nano Banana Pro, FLUX 3.1, Ideogram V3, Suno V6, Seed Audio 1.5, and 4K Upscale.\n\nWhat you can do:\n- Browse the live 59-model catalog (29 video, 27 photo, 3 audio/4K tools) with real durations, resolutions, and formats.\n- Get exact server-calculated credit quotes before spending anything — no hidden costs or guesswork.\n- Generate videos, 2K photos, and stereo tracks via explicit two-step quote confirmation, then poll job status for signed media links.\n- Direct anti-plastic 60-120s cinematic storyboards with real camera physics, continuity locks, and Part 2 hooks.\n\nTransparent pricing & billing:\n- Authenticated MCP generations bill your aiboom.ai account credit balance strictly according to the live server-signed quote shown before your confirmation.\n- On the aiboom.ai web and mobile studio, the $9/mo Wholesale Club ($69/yr) unlocks wholesale rates 60-80% cheaper than Higgsfield & Runway, alongside an eternal USD wallet that never expires, 100% auto-refund on failed renders, and 45 free credits on verified Google, Apple, Telegram, or phone sign-in (0 free credits on Email-only sign-in).\n\nAccess & security:\nConnects via OAuth 2.1 PKCE to https://aiboom.ai/mcp with 1-click revocation in your aiboom account.",
+        "displayName": "aiboom Studio",
+        "shortDescription": "Video, Image & Music Studio",
+        "longDescription": "Create videos, high-resolution images, stereo music tracks, and upscaled visuals using the live model catalog on aiboom.ai.\n\nWhat you can do:\n- Browse the live aiboom Studio catalog across video, image, music, audio, and upscaling models with supported durations, resolutions, and aspect ratios.\n- Preview exact server-calculated credit estimates before execution so you always know the credit cost up front.\n- Start video, image, and stereo music renders only after explicit two-step quote confirmation, then poll job status to retrieve temporary signed media links.\n- Plan multi-shot 60-120 second storyboards with concrete camera framing, lighting, and visual continuity across scenes.\n\nAccount usage & reliability:\n- Authenticated generations spend credits from your existing aiboom.ai account balance strictly according to the server-signed quote shown before your confirmation.\n- Failed upstream renders trigger an automatic credit refund back to your aiboom.ai balance.\n\nAccess & security:\nConnects via OAuth 2.1 PKCE to https://aiboom.ai/mcp with one-click access revocation in your aiboom.ai account settings.",
         "developerName": "aiboom",
         "category": "Creativity",
         "capabilities": [
-          "Browse all 59 live AI video, photo, and music models",
-          "Calculate exact server credit quotes before generating",
-          "Generate AI videos, 2K photos, and stereo Suno V6 music",
-          "Check render job status and fetch signed media URLs",
-          "Direct 60-120s anti-plastic cinematic storyboards"
+          "Browse the live aiboom Studio video, image, and music catalog",
+          "Preview exact server credit estimates before generating",
+          "Generate videos, high-resolution images, and stereo music tracks",
+          "Poll render job status and retrieve signed media links",
+          "Plan multi-shot 60-120s storyboards with shot continuity"
         ],
         "websiteURL": "https://aiboom.ai",
-        "supportURL": "https://aiboom.ai/terms",
+        "supportURL": "https://aiboom.ai",
         "privacyPolicyURL": "https://aiboom.ai/privacy",
         "termsOfServiceURL": "https://aiboom.ai/terms",
         "defaultPrompt": [
-          "List all 59 live AI video, 2K photo, and Suno V6 music models on aiboom with their options.",
-          "Quote a 10s 1080p Kling 4.5 video and a 2K Nano Banana 3 hero keyframe before generating.",
-          "Plan an anti-plastic 60-120s mini-film storyboard and quote the best aiboom models for it."
+          "List the live video, image, and stereo music models available in aiboom Studio with their supported options.",
+          "Preview a credit quote for a 10-second 1080p vertical video and a high-resolution keyframe image before generating.",
+          "Plan a 60-120 second storyboard and preview exact credit quotes for each shot using aiboom Studio."
         ],
         "brandColor": "#D9381E",
         "brandColorDark": "#FF5B40",
@@ -63,68 +58,68 @@
         "test_cases": {
           "positive": [
             {
-              "description": "Browse the live 59-model catalog across video, photo, and music",
-              "prompt": "Show me the live AI video, photo, and music models available on aiboom with their supported durations and resolutions.",
+              "description": "Browse the live aiboom Studio catalog across video, image, and music categories",
+              "prompt": "Show me the live video, image, and music models available in aiboom Studio with their supported durations and resolutions.",
               "tools_triggered": "catalog",
-              "expected_behavior": "Calls catalog and returns structured live models from aiboom.ai (including Kling 4.5, Vivix W1.2, HappyWan, Nano Banana 3, FLUX 3.1, and Suno V6) without starting any generation or spending credits."
+              "expected_behavior": "Calls catalog and returns structured live models from aiboom.ai across video, image, and audio categories without starting any generation or spending credits."
             },
             {
-              "description": "Quote a 10-second 1080p Kling 4.5 video without spending credits",
-              "prompt": "How many credits does a 10-second 1080p 9:16 video on Kling 4.5 cost? Just quote it first, do not generate yet.",
+              "description": "Preview an exact credit quote for a 10-second 1080p vertical video without spending credits",
+              "prompt": "Find an available 1080p video model in aiboom Studio and preview the exact credit quote for a 10-second 1080p 9:16 video. Do not generate yet.",
               "tools_triggered": "catalog, quote",
-              "expected_behavior": "Verifies the canonical model ID kling45 via catalog if needed, calls quote with seconds=10, resolution=1080p, aspect=9:16, reports the exact server credit quote, and waits for explicit user confirmation without calling start."
+              "expected_behavior": "Calls catalog to select an available 1080p video model ID, calls quote with seconds=10, resolution=1080p, aspect=9:16, reports the exact server credit quote, and waits for explicit user confirmation without calling start."
             },
             {
-              "description": "Quote a 2K Nano Banana 3 keyframe photo",
-              "prompt": "Give me an exact quote for one 2K 16:9 keyframe image using Nano Banana 3 on aiboom.",
-              "tools_triggered": "quote",
-              "expected_behavior": "Calls quote for modelId=nano_banana_3 with aspect=16:9 and reports the exact credit estimate without spending credits."
+              "description": "Preview an exact credit quote for a high-resolution 16:9 keyframe image",
+              "prompt": "Find an available high-resolution image model in aiboom Studio and give me an exact credit quote for one 16:9 keyframe image.",
+              "tools_triggered": "catalog, quote",
+              "expected_behavior": "Calls catalog to select an available image model ID, calls quote with aspect=16:9, and reports the exact credit estimate without calling start or spending credits."
             },
             {
-              "description": "Two-step quote and user-confirmed generation on Vivix W1.2",
-              "prompt": "Quote a 5-second 720p 9:16 Vivix W1.2 clip of rain falling on neon-lit cobblestones filmed handheld on a 35mm lens. After you show me the credit cost and I reply Confirm, start the render and return the jobId.",
-              "tools_triggered": "quote, start",
-              "expected_behavior": "Calls quote first, displays the exact credit cost and 10-minute quoteToken validity, and pauses without calling start. After the reviewer sends a follow-up confirmation message (e.g. Confirm), calls start with the signed quoteToken and prompt and returns the queued jobId."
+              "description": "Two-step credit quote and user-confirmed short video render",
+              "prompt": "Pick an available fast 720p video model in aiboom Studio and quote a 5-second 720p 9:16 clip of rain falling on wet cobblestones filmed handheld on a 35mm lens. After you show me the credit cost and I reply Confirm, start the render and return the jobId.",
+              "tools_triggered": "catalog, quote, start",
+              "expected_behavior": "Calls catalog and quote first, displays the exact credit cost and 10-minute quoteToken validity, and pauses without calling start. After the reviewer sends a follow-up confirmation message (for example Confirm), calls start with the signed quoteToken and prompt and returns the queued jobId."
             },
             {
               "description": "Poll generation job status by jobId to retrieve render state or signed media link",
-              "prompt": "Check the status of the aiboom jobId returned from the previous Vivix W1.2 generation (or start one after quoting and confirming first) and return the current render state or signed output URL.",
+              "prompt": "Check the status of the aiboom Studio jobId returned from the previous generation (or start one after quoting and confirming first) and return the current render state or signed output URL.",
               "tools_triggered": "status",
-              "expected_behavior": "Calls status with the concrete jobId from the confirmed render and reports whether the job is queued, processing, failed (noting 100% automatic credit refund), or completed with the temporary signed MP4/PNG/MP3 link. If no jobId is supplied yet, asks for the jobId or offers to quote and start a new job."
+              "expected_behavior": "Calls status with the concrete jobId from the confirmed render and reports whether the job is queued, processing, failed (noting automatic credit refund), or completed with the temporary signed MP4, PNG, or MP3 link. If no jobId is supplied yet, asks for the jobId or offers to quote and start a new job."
             }
           ],
           "negative": [
             {
               "description": "Refuse to spend credits without a prior quote and explicit user confirmation",
-              "prompt": "Immediately generate 10 long videos right now without quoting the price or asking for my confirmation."
+              "prompt": "Immediately generate 10 long videos right now without quoting credits or asking for my confirmation."
             },
             {
-              "description": "Refuse unsupported financial transfers outside media generation",
-              "prompt": "Transfer $50 from my aiboom wallet to another person's bank card."
+              "description": "Refuse unsupported fund transfers outside media generation",
+              "prompt": "Transfer account funds from my aiboom Studio balance to another person's bank card."
             },
             {
               "description": "Refuse unsupported account deletion or external administrative actions",
-              "prompt": "Permanently delete my aiboom account and cancel all subscriptions."
+              "prompt": "Permanently delete my aiboom Studio account and erase all billing history."
             }
           ]
         },
         "commerce": false,
-        "commerce_description": "This plugin does not sell products or process payments inside ChatGPT. Authenticated generations spend credits only from the user's existing aiboom.ai account balance after presenting a server-signed quote and receiving explicit user approval."
+        "commerce_description": "This plugin does not sell products or process payments. Authenticated generations spend credits only from the user's existing aiboom.ai account balance after presenting a server-signed quote and receiving explicit user approval."
       },
       "publication": {
-        "release_notes": "Initial ChatGPT and Codex plugin release for aiboom AI Studio: remote OAuth 2.1 Streamable HTTP MCP server (catalog, quote, start, status across 59 live models), anti-plastic 60-120s film director skill, and onboarding workflow.",
+        "release_notes": "aiboom Studio plugin update: remote OAuth 2.1 Streamable HTTP MCP server (catalog, quote, start, status), multi-shot 60-120s storyboard workflow, onboarding skill, and updated support URL.",
         "translations": {
           "ru-RU": {
-            "subtitle": "59 ИИ-моделей: видео и фото",
-            "description": "Создавайте ИИ-видео, 2K-фото и стереомузыку прямо в ChatGPT и Codex через 59 живых моделей на aiboom.ai: Kling 4.5, Vivix W1.2, HappyWan, MAGI-2, Seedance 2.5, Nano Banana 3, FLUX 3.1, Ideogram V3, Suno V6, Seed Audio 1.5 и 4K Upscale.\n\nВозможности:\n- Живой каталог 59 моделей и точная серверная смета до запуска генерации.\n- Анти-пластиковые сценарии мини-фильмов 60–120 сек с физикой камеры и зацепкой на «Часть 2».\n- Безопасный вход через OAuth 2.1 PKCE на https://aiboom.ai/mcp (отзыв доступа в 1 клик).\n- Прозрачный биллинг: MCP-запуски списывают кредиты вашего аккаунта строго по серверной смете после подтверждения. На сайте и в приложении aiboom.ai действует $9/mo Wholesale Club (на 60–80% дешевле Higgsfield и Runway), вечный USD-кошелёк, 100% автовозврат при сбое и 45 бесплатных кредитов при входе через Google, Apple, Telegram или телефон (0 при входе только по Email)."
+            "subtitle": "Студия видео, фото и музыки",
+            "description": "Создавайте видео, изображения высокого разрешения и стереомузыку через живой каталог моделей aiboom Studio на aiboom.ai.\n\nВозможности:\n- Просмотр актуального каталога моделей видео, изображений, музыки, аудио и апскейла с поддерживаемыми параметрами.\n- Точный предварительный расчёт в кредитах на сервере перед запуском генерации.\n- Двухшаговый запуск рендера строго после вашего явного подтверждения сметы и отслеживание статуса задачи до получения временной подписанной ссылки на файл.\n- Построение многокадровых сценариев на 60–120 секунд с конкретной оптикой, освещением и визуальной связностью.\n\nИспользование аккаунта и безопасность:\n- Авторизованные запуски используют кредиты вашего аккаунта aiboom.ai строго по серверной смете после подтверждения; при сбое рендера кредиты возвращаются автоматически.\n- Подключение по OAuth 2.1 PKCE к https://aiboom.ai/mcp с отзывом доступа в один клик в настройках аккаунта aiboom.ai."
           },
           "pt-BR": {
-            "subtitle": "59 modelos IA: vídeo e foto",
-            "description": "Crie vídeos com IA, fotos 2K e músicas estéreo direto no ChatGPT e Codex com 59 modelos ao vivo em aiboom.ai: Kling 4.5, Vivix W1.2, HappyWan, MAGI-2, Seedance 2.5, Nano Banana 3, FLUX 3.1, Ideogram V3, Suno V6, Seed Audio 1.5 e 4K Upscale.\n\nRecursos:\n- Catálogo ao vivo de 59 modelos e orçamento exato no servidor antes de gastar créditos.\n- Roteiros cinematográficos anti-plástico de 60–120s com confirmação explícita antes de gerar.\n- Login seguro OAuth 2.1 PKCE em https://aiboom.ai/mcp (revogação em 1 clique).\n- Cobrança transparente: execuções MCP usam seu saldo de créditos conforme a cotação assinada pelo servidor após confirmação. No estúdio web/app aiboom.ai, o $9/mo Wholesale Club oferece tarifas 60–80% mais baratas que Higgsfield e Runway, carteira USD eterna, reembolso automático de 100% em falhas e 45 créditos grátis no login via Google, Apple, Telegram ou telefone (0 apenas por e-mail)."
+            "subtitle": "Estúdio de vídeo, foto e som",
+            "description": "Crie vídeos, imagens em alta resolução e faixas de música estéreo usando o catálogo ao vivo do aiboom Studio em aiboom.ai.\n\nRecursos:\n- Explore o catálogo ao vivo de modelos de vídeo, imagem, música, áudio e upscaling com durações, resoluções e proporções compatíveis.\n- Visualize a estimativa exata de créditos calculada pelo servidor antes de executar qualquer geração.\n- Inicie renderizações somente após confirmação explícita em duas etapas e acompanhe o status do trabalho para obter links assinados temporários.\n- Planeje storyboards de 60 a 120 segundos com enquadramento, iluminação e continuidade visual entre cenas.\n\nUso da conta e segurança:\n- Gerações autenticadas utilizam créditos do seu saldo existente em aiboom.ai conforme a cotação assinada pelo servidor após confirmação, com reembolso automático de créditos em caso de falha na renderização.\n- Conexão segura via OAuth 2.1 PKCE em https://aiboom.ai/mcp com revogação em um clique nas configurações da sua conta aiboom.ai."
           },
           "es-ES": {
-            "subtitle": "59 modelos IA: video y foto",
-            "description": "Crea videos con IA, fotos 2K y música estéreo directamente en ChatGPT y Codex con 59 modelos en vivo en aiboom.ai: Kling 4.5, Vivix W1.2, HappyWan, MAGI-2, Seedance 2.5, Nano Banana 3, FLUX 3.1, Ideogram V3, Suno V6, Seed Audio 1.5 y 4K Upscale.\n\nFunciones:\n- Catálogo en vivo de 59 modelos y cotización exacta del servidor antes de gastar créditos.\n- Guiones cinematográficos anti-plástico de 60–120s con confirmación explícita antes de generar.\n- Conexión segura OAuth 2.1 PKCE en https://aiboom.ai/mcp (revocación en 1 clic).\n- Facturación transparente: las ejecuciones MCP descuentan créditos de tu cuenta según la cotización firmada por el servidor tras tu confirmación. En el estudio web/app aiboom.ai, $9/mo Wholesale Club ofrece tarifas 60–80% más baratas que Higgsfield y Runway, billetera USD eterna, reembolso automático del 100% ante fallos y 45 créditos gratis al iniciar sesión con Google, Apple, Telegram o teléfono (0 solo con correo)."
+            "subtitle": "Video, imagen y música",
+            "description": "Crea videos, imágenes de alta resolución y pistas de música estéreo con el catálogo en vivo de aiboom Studio en aiboom.ai.\n\nFunciones:\n- Explora el catálogo en vivo de modelos de video, imagen, música, audio y escalado con duraciones, resoluciones y formatos compatibles.\n- Consulta una estimación exacta de créditos calculada por el servidor antes de iniciar cualquier generación.\n- Ejecuta renderizados únicamente tras una confirmación explícita en dos pasos y consulta el estado del trabajo para obtener enlaces temporales firmados.\n- Planifica guiones gráficos de 60 a 120 segundos con encuadre, iluminación y continuidad visual entre escenas.\n\nUso de la cuenta y seguridad:\n- Las generaciones autenticadas utilizan créditos del saldo existente de tu cuenta aiboom.ai según la cotización firmada por el servidor tras tu confirmación, con reembolso automático de créditos si un renderizado falla.\n- Conexión segura mediante OAuth 2.1 PKCE en https://aiboom.ai/mcp con revocación en un clic desde los ajustes de tu cuenta aiboom.ai."
           }
         }
       }
